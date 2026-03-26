@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>🥤 Juego 3D Turnos + Monedas</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body {
+  margin: 0;
+  overflow: hidden;
+  background: black;
+  font-family: Arial;
+}
+
+/* MENÚ */
+#menu {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  background: rgba(0,0,0,0.9);
+  color: white;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  z-index: 20;
+}
+
+/* UI */
+#ui {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  color: white;
+  z-index: 10;
+  display: none;
+  background: rgba(0,0,0,0.4);
+  padding: 10px;
+  border-radius: 10px;
+}
+
+#shop {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  color: white;
+  background: rgba(0,0,0,0.5);
+  padding: 10px;
+  border-radius: 10px;
+  display: none;
+}
+
+button {
+  padding: 8px;
+  margin: 3px;
+  cursor: pointer;
+}
+</style>
+</head>
+
+<body>
+
+<div id="menu">
+  <h1>🥤 Juego PRO</h1>
+  <button onclick="startGame()">JUGAR</button>
+</div>
+
+<div id="ui">
+  <p id="turn"></p>
+  <p id="msg"></p>
+  <p>Jugador 1: <span id="p1">0</span> 🪙 <span id="c1">0</span></p>
+  <p>Jugador 2: <span id="p2">0</span> 🪙 <span id="c2">0</span></p>
+</div>
+
+<div id="shop">
+  <h3>🛒 Tienda</h3>
+  <button onclick="buySpeed()">⚡ Velocidad (10)</button><br>
+  <button onclick="buyVision()">👁️ Mejor vista (15)</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128/examples/js/controls/OrbitControls.js"></script>
+
+<script>
+let scene, camera, renderer, controls;
+let cups = [];
+let ball, ballIndex = 0;
+
+let turn = 1; // 1 o 2
+let canClick = false;
+
+let score1=0, score2=0;
+let coins1=0, coins2=0;
+
+let shuffleSpeed = 300;
+let ballVisibleTime = 1200;
+
+// sonidos
+let winSound = new Audio("https://assets.mixkit.co/sfx/preview/mixkit-winning-chimes-2015.mp3");
+let loseSound = new Audio("https://assets.mixkit.co/sfx/preview/mixkit-losing-bleeps-2026.mp3");
+
+init();
+animate();
+
+function init(){
+  scene = new THREE.Scene();
+
+  camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 100);
+  camera.position.set(0,4,6);
+
+  renderer = new THREE.WebGLRenderer({antialias:true});
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  document.body.appendChild(renderer.domElement);
+
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+
+  let light = new THREE.SpotLight(0xffffff, 2);
+  light.position.set(0,10,5);
+  light.castShadow = true;
+  scene.add(light);
+
+  scene.add(new THREE.AmbientLight(0x404040));
+
+  let table = new THREE.Mesh(
+    new THREE.PlaneGeometry(10,10),
+    new THREE.MeshStandardMaterial({color:0x0a5f2c})
+  );
+  table.rotation.x = -Math.PI/2;
+  table.receiveShadow = true;
+  scene.add(table);
+
+  for(let i=0;i<3;i++){
+    let cup = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.5,0.6,1.2,64),
+      new THREE.MeshStandardMaterial({color:0x8B4513})
+    );
+    cup.position.set((i-1)*2,0.6,0);
+    scene.add(cup);
+    cups.push(cup);
+  }
+
+  ball = new THREE.Mesh(
+    new THREE.SphereGeometry(0.3,64,64),
+    new THREE.MeshStandardMaterial({color:0xff0000})
+  );
+  scene.add(ball);
+}
+
+function startGame(){
+  document.getElementById("menu").style.display="none";
+  document.getElementById("ui").style.display="block";
+  document.getElementById("shop").style.display="block";
+  nextRound();
+}
+
+function nextRound(){
+  canClick=false;
+
+  document.getElementById("turn").textContent="Turno Jugador "+turn;
+  document.getElementById("msg").textContent="👀 Memoriza";
+
+  ballIndex=Math.floor(Math.random()*3);
+  ball.visible=true;
+  ball.position.set(cups[ballIndex].position.x,0.3,0);
+
+  setTimeout(()=>{
+    ball.visible=false;
+    shuffle(10);
+  },ballVisibleTime);
+}
+
+function shuffle(times){
+  let count=0;
+
+  let interval=setInterval(()=>{
+    let i=Math.floor(Math.random()*3);
+    let j=Math.floor(Math.random()*3);
+
+    let temp=cups[i].position.x;
+    cups[i].position.x=cups[j].position.x;
+    cups[j].position.x=temp;
+
+    count++;
+    if(count>=times){
+      clearInterval(interval);
+      canClick=true;
+      document.getElementById("msg").textContent="🎯 Adivina";
+    }
+  },shuffleSpeed);
+}
+
+window.addEventListener("click",(e)=>{
+  if(!canClick)return;
+
+  let mouse=new THREE.Vector2(
+    (e.clientX/window.innerWidth)*2-1,
+    -(e.clientY/window.innerHeight)*2+1
+  );
+
+  let ray=new THREE.Raycaster();
+  ray.setFromCamera(mouse,camera);
+
+  let hit=ray.intersectObjects(cups);
+
+  if(hit.length>0){
+    let selected=hit[0].object;
+
+    ball.visible=true;
+    ball.position.set(cups[ballIndex].position.x,0.3,0);
+
+    let win = selected===cups[ballIndex];
+
+    if(win){
+      winSound.play();
+      document.getElementById("msg").textContent="🎉 Ganaste";
+      if(turn===1){score1++; coins1+=5;}
+      else{score2++; coins2+=5;}
+    }else{
+      loseSound.play();
+      document.getElementById("msg").textContent="😢 Fallaste";
+    }
+
+    updateUI();
+
+    canClick=false;
+
+    // cambiar turno automático
+    turn = (turn===1)?2:1;
+
+    setTimeout(nextRound,2000);
+  }
+});
+
+function updateUI(){
+  document.getElementById("p1").textContent=score1;
+  document.getElementById("p2").textContent=score2;
+  document.getElementById("c1").textContent=coins1;
+  document.getElementById("c2").textContent=coins2;
+}
+
+// TIENDA
+function buySpeed(){
+  if(turn===1 && coins1>=10){coins1-=10; shuffleSpeed*=0.8;}
+  if(turn===2 && coins2>=10){coins2-=10; shuffleSpeed*=0.8;}
+  updateUI();
+}
+
+function buyVision(){
+  if(turn===1 && coins1>=15){coins1-=15; ballVisibleTime+=500;}
+  if(turn===2 && coins2>=15){coins2-=15; ballVisibleTime+=500;}
+  updateUI();
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene,camera);
+}
+</script>
+
+</body>
+</html>
